@@ -2,6 +2,9 @@ name: Build app
 on:
   push:
   workflow_dispatch:
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -16,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tests (parsing, prices, searches)
-        run: swift test --skip OCRTests --skip LiveTests
+        run: swift test -Xswiftc -Xfrontend -Xswiftc -solver-expression-time-threshold=120 --skip OCRTests --skip LiveTests
       - name: Refresh game data
         run: scripts/refresh_data.sh || echo "::warning::Could not refresh game data; using the data in the repository"
       - name: Build app

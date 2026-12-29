@@ -168,13 +168,17 @@ public enum TooltipReader {
                 || headerLines(above: c.lines, centerX: c.cx, in: usable).contains(where: { $0.color != .white }) { s += 4 }
             if c.lines.count >= 2, c.lines.contains(where: { $0.color == .magic }) { s += 2 }
             // Stacks of short labels (stash tab names, UI buttons) look like tooltips but aren't.
-            let avgLetters = Double(c.lines.map { $0.text.filter(\.isLetter).count }.reduce(0, +)) / Double(c.lines.count)
+            let letters: [Int] = c.lines.map { $0.text.filter(\.isLetter).count }
+            let avgLetters = Double(letters.reduce(0, +)) / Double(c.lines.count)
             if avgLetters < 8 { s -= 4 }
             // PoE text in tooltips is centred; the area/map overlay is right-aligned (constant right edge).
             if c.lines.count >= 4 {
                 func spread(_ v: [CGFloat]) -> Double {
-                    let m = v.reduce(0, +) / CGFloat(v.count)
-                    return Double(sqrt(v.map { ($0 - m) * ($0 - m) }.reduce(0, +) / CGFloat(v.count)))
+                    let n = CGFloat(v.count)
+                    let m: CGFloat = v.reduce(0, +) / n
+                    let squares: [CGFloat] = v.map { (x: CGFloat) -> CGFloat in (x - m) * (x - m) }
+                    let variance: CGFloat = squares.reduce(0, +) / n
+                    return Double(variance.squareRoot())
                 }
                 let right = spread(c.lines.map(\.rect.maxX)), mid = spread(c.lines.map(\.rect.midX))
                 if right < 0.5 * mid { s -= 20 }

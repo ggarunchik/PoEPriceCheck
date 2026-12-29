@@ -15,10 +15,11 @@ BUNDLE_ID="io.github.poepricecheck"
 [[ "${1:-}" == "--refresh-data" ]] && scripts/refresh_data.sh
 
 # UNIVERSAL=1 builds for Apple Silicon and Intel, whatever machine this runs on.
-ARCH=()
-[[ "${UNIVERSAL:-}" == 1 ]] && ARCH=(--arch arm64 --arch x86_64)
-swift build -c release --scratch-path "$SCRATCH" "${ARCH[@]}" --product PoEPriceCheck
-BIN="$(swift build -c release --scratch-path "$SCRATCH" "${ARCH[@]}" --show-bin-path)/PoEPriceCheck"
+# Slow machines need longer than the compiler's default limit for type-checking an expression.
+FLAGS=(-Xswiftc -Xfrontend -Xswiftc -solver-expression-time-threshold=120)
+[[ "${UNIVERSAL:-}" == 1 ]] && FLAGS+=(--arch arm64 --arch x86_64)
+swift build -c release --scratch-path "$SCRATCH" "${FLAGS[@]}" --product PoEPriceCheck
+BIN="$(swift build -c release --scratch-path "$SCRATCH" "${FLAGS[@]}" --show-bin-path)/PoEPriceCheck"
 
 # Quit a running copy so the new binary takes over.
 pkill -x PoEPriceCheck 2>/dev/null || true
