@@ -6,7 +6,12 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    # The same universal app from either machine: GitHub sometimes runs out of one kind.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -15,10 +20,10 @@ jobs:
       - name: Refresh game data
         run: scripts/refresh_data.sh || echo "::warning::Could not refresh game data; using the data in the repository"
       - name: Build app
-        run: scripts/build_app.sh
+        run: UNIVERSAL=1 scripts/build_app.sh && lipo -archs "$HOME/Applications/PoEPriceCheck.app/Contents/MacOS/PoEPriceCheck"
       - name: Zip
         run: ditto -c -k --keepParent "$HOME/Applications/PoEPriceCheck.app" PoEPriceCheck-macOS.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: PoEPriceCheck-macOS
+          name: PoEPriceCheck-macOS-from-${{ matrix.runner }}
           path: PoEPriceCheck-macOS.zip

@@ -14,8 +14,11 @@ BUNDLE_ID="io.github.poepricecheck"
 
 [[ "${1:-}" == "--refresh-data" ]] && scripts/refresh_data.sh
 
-swift build -c release --scratch-path "$SCRATCH" --product PoEPriceCheck
-BIN="$(swift build -c release --scratch-path "$SCRATCH" --show-bin-path)/PoEPriceCheck"
+# UNIVERSAL=1 builds for Apple Silicon and Intel, whatever machine this runs on.
+ARCH=()
+[[ "${UNIVERSAL:-}" == 1 ]] && ARCH=(--arch arm64 --arch x86_64)
+swift build -c release --scratch-path "$SCRATCH" "${ARCH[@]}" --product PoEPriceCheck
+BIN="$(swift build -c release --scratch-path "$SCRATCH" "${ARCH[@]}" --show-bin-path)/PoEPriceCheck"
 
 # Quit a running copy so the new binary takes over.
 pkill -x PoEPriceCheck 2>/dev/null || true
