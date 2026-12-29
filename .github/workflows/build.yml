@@ -9,11 +9,11 @@ permissions:
   contents: read
 jobs:
   build:
-    # The same universal app from either machine: GitHub sometimes runs out of one kind.
+    # Universal app, so the Intel machine is fine for Apple Silicon too; its queue is shorter.
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, macos-15-intel]
+        runner: [macos-15-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
