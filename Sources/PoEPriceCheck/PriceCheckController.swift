@@ -30,6 +30,8 @@ final class PriceCheckController {
     }()
     private var task: Task<Void, Never>?
     private var resolvedLeague: [Game: String] = [:]
+    /// Trade prices of remnant gems, kept 15 minutes to save searches.
+    private var gemCache: [String: (at: Date, price: RewardPrice)] = [:]
     private var lastCapture: ScreenCapturer.Capture?
 
     static func defaultLeagues(_ game: Game) -> [String] {
@@ -392,13 +394,61 @@ final class PriceCheckController {
         model.smallPerDivine = snap.smallPerDivine(.poe2)
         var rows: [PricedReward] = []
         for r in list.rewards {
-            var price: NinjaPrice?
-            if r.kind == .item { price = await ninja.lookupFuzzy(name: r.name) }
-            rows.append(PricedReward(reward: r, price: price))
+            switch r.kind {
+            case .item:
+                rows.append(PricedReward(reward: r, price: await ninja.lookupFuzzy(name: r.name).map { RewardPrice($0) }))
+            case .random:
+                rows.append(PricedReward(reward: r, price: RandomUnique.estimate(name: r.name, prices: snap.prices, data: data)))
+            case .gem:
+                let cached = gemCache[gemKey(r, league)].flatMap { Date().timeIntervalSince($0.at) < 15 * 60 ? $0.price : nil }
+                rows.append(PricedReward(reward: r, price: cached, pending: cached == nil))
+            }
         }
         if Task.isCancelled { return }
         model.remnant = PricedReward.ranked(rows)
         model.phase = .done
+        try await priceGems(rows, league: league, rates: snap.currencyById)
+    }
+
+    /// Cut gems aren't on poe.ninja, so they are looked up on the trade site one by one (it allows few searches a
+    /// minute) and filled in as they come. Closing the panel stops it.
+    private func priceGems(_ rows: [PricedReward], league: String, rates: [String: Double]) async throws {
+        let trade = self.trade
+        var rows = rows
+        for i in rows.indices where rows[i].pending {
+            let r = rows[i].reward
+            let known = data.gemNames
+            let name = known.contains(r.name) ? r.name : NinjaClient.closest(TextUtil.normalize(r.name), in: known.map(TextUtil.normalize))
+                .flatMap { key in known.first { TextUtil.normalize($0) == key } }
+            if let name {
+                do {
+                    let found = try await trade.priceByName(name: nil, type: name, gemLevel: r.gemLevel, corrupted: false, league: league,
+                                                            status: Settings.status, currencyRates: rates)
+                    rows[i].price = RewardPrice(found)
+                    if let p = rows[i].price { gemCache[gemKey(r, league)] = (Date(), p) }
+                    Log.info("remnant gem: \(name) level=\(r.gemLevel.map(String.init) ?? "any") total=\(found.total) price=\(rows[i].price.map { String(format: "%.4f div", $0.divine) } ?? "-")")
+                } catch {
+                    if Task.isCancelled { return }
+                    Log.info("remnant gem \(name): \(error)")
+                    if case PriceError.rateLimited = error {
+                        // The rest would be refused too.
+                        for j in rows.indices { rows[j].pending = false }
+                        model.remnant = PricedReward.ranked(rows)
+                        model.remnantNote = error.localizedDescription
+                        return
+                    }
+                }
+            } else {
+                Log.info("remnant gem not recognised: \(r.name)")
+            }
+            if Task.isCancelled { return }
+            rows[i].pending = false
+            model.remnant = PricedReward.ranked(rows)
+        }
+    }
+
+    private func gemKey(_ r: RemnantReward, _ league: String) -> String {
+        "\(league)|\(TextUtil.normalize(r.name))|\(r.gemLevel ?? 0)"
     }
 
     private func rates() async -> [String: Double] {

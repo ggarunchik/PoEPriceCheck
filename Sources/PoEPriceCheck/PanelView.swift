@@ -99,32 +99,48 @@ struct PanelView: View {
             ForEach(rows) { r in
                 let isBest = r.id == best?.id
                 HStack {
-                    Text(r.reward.kind == .item ? "\(r.reward.count)x \(r.reward.name)" : r.reward.name)
+                    Text(Self.title(r.reward))
                         .font(font(12, isBest ? .bold : .regular))
                         .foregroundStyle(isBest ? Color(red: 0.55, green: 0.9, blue: 0.5) : (r.price == nil ? .secondary : .primary))
                     Spacer()
-                    if let total = r.total, let p = r.price {
-                        if r.reward.count > 1 {
-                            Text("\(model.format(divine: p.divine)) each").font(font(10)).foregroundStyle(.secondary)
-                        }
-                        Text((p.isThin ? "≈ " : "") + model.format(divine: total)).font(font(12, .semibold))
-                            .foregroundStyle(p.isThin ? Color(red: 1, green: 0.75, blue: 0.4) : .primary)
-                            .help(p.isThin ? "Few trades: check this price before trusting it" : "")
-                    } else {
-                        Text(Self.noPrice(r.reward.kind)).font(font(10)).foregroundStyle(.secondary)
-                    }
+                    remnantPrice(r)
                 }
             }
-            Text("poe.ninja · visible rows only: scroll the list and check again for the rest")
-                .font(font(10)).foregroundStyle(.secondary)
+            if let note = model.remnantNote {
+                Text(note).font(font(10)).foregroundStyle(Color(red: 1, green: 0.75, blue: 0.4))
+            }
+            Text("Items: poe.ninja · gems: trade site · random uniques: rough estimate\nVisible rows only: scroll the list and check again for the rest")
+                .font(font(10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private static func noPrice(_ kind: RemnantReward.Kind) -> String {
-        switch kind {
-        case .item: return "no price"
-        case .skill: return "not tradeable"
-        case .random: return "random"
+    private static func title(_ r: RemnantReward) -> String {
+        switch r.kind {
+        case .item: return "\(r.count)x \(r.name)"
+        case .gem: return r.name + (r.gemLevel.map { " (level \($0))" } ?? "")
+        case .random: return r.name
+        }
+    }
+
+    @ViewBuilder private func remnantPrice(_ r: PricedReward) -> some View {
+        if let total = r.total, let p = r.price {
+            switch p.source {
+            case .ninja:
+                if r.reward.count > 1 {
+                    Text("\(model.format(divine: p.divine)) each").font(font(10)).foregroundStyle(.secondary)
+                }
+            case let .trade(listed, url):
+                Button("\(listed) listed") { model.onOpenURL?(url) }.font(font(10)).buttonStyle(.link)
+            case let .estimate(upTo):
+                Text("up to \(model.format(divine: upTo))").font(font(10)).foregroundStyle(.secondary)
+            }
+            Text((p.isThin ? "≈ " : "") + model.format(divine: total)).font(font(12, .semibold))
+                .foregroundStyle(p.isThin ? Color(red: 1, green: 0.75, blue: 0.4) : .primary)
+                .help(p.isEstimate ? "What a random one of these is typically worth" : (p.isThin ? "Few trades: check this price before trusting it" : ""))
+        } else if r.pending {
+            Text("searching trade…").font(font(10)).foregroundStyle(.secondary)
+        } else {
+            Text(r.reward.kind == .random ? "random" : "no price").font(font(10)).foregroundStyle(.secondary)
         }
     }
 
