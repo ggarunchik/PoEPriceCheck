@@ -36,6 +36,8 @@ final class PanelModel: ObservableObject {
     @Published var gameReason = ""
     /// PoE 1 linked sockets picked by the user (OCR can't see sockets): nil, 5 or 6.
     @Published var links: Int?
+    /// Expedition remnant rewards, best first (nil when the check wasn't a remnant).
+    @Published var remnant: [PricedReward]?
 
     /// Sockets matter for body armours and two-handed weapons, the only items with 5-6 links.
     var showsLinks: Bool {
@@ -56,7 +58,7 @@ final class PanelModel: ObservableObject {
         status = "Reading tooltip…"
         item = nil; ninja = nil; search = nil; result = nil; lastRunSearch = nil
         searching = false; dirty = false; error = nil; ocrLines = []; showOCR = false
-        canTradeSearch = false; needsPermission = false; links = nil
+        canTradeSearch = false; needsPermission = false; links = nil; remnant = nil
     }
 
     func fail(_ message: String) {

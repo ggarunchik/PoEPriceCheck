@@ -14,6 +14,17 @@ small panel shows the price next to the cursor.
 |---|---|
 | ![Currency](docs/currency-stack.png) | ![Unique](docs/unique.png) |
 
+## Personal fork
+
+Based on [FuzzySideUp/PoEPriceCheck](https://github.com/FuzzySideUp/PoEPriceCheck) (MIT). Added:
+
+- **Expedition remnants:** press the hotkey with "Runeshape Combinations" open to price every visible reward,
+  stacks included, best first.
+- **Uniques:** the poe.ninja price plus a list of the item's stats to tick and search by.
+- **− / + next to each stat** sets its own minimum; ↺ goes back to the margin.
+- **PoE 2 1.0 data**, partly from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2) (MIT).
+- **Builds on GitHub Actions**, no Xcode needed: Actions › Build app › latest run › Artifacts.
+
 ## What it does
 
 - **Currency, fragments, runes, essences, omens, ritual items, uniques:** priced from

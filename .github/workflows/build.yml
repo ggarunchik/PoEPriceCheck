@@ -1,0 +1,24 @@
+name: Build app
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests (parsing, prices, searches)
+        run: swift test --skip OCRTests --skip LiveTests
+      - name: Refresh game data
+        run: scripts/refresh_data.sh || echo "::warning::Could not refresh game data; using the data in the repository"
+      - name: Build app
+        run: scripts/build_app.sh
+      - name: Zip
+        run: ditto -c -k --keepParent "$HOME/Applications/PoEPriceCheck.app" PoEPriceCheck-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PoEPriceCheck-macOS
+          path: PoEPriceCheck-macOS.zip

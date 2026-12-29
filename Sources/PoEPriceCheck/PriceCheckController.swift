@@ -193,6 +193,14 @@ final class PriceCheckController {
         do {
             var (capture, read, item) = try await readOnce()
             if Task.isCancelled { return }
+            if Settings.autoGame || game == .poe2, let list = RemnantReader.read(read.allLines) {
+                let itemIsClear = await isConfident(item)
+                if list.hasTitle || !itemIsClear {
+                    if Settings.saveCaptures { save(capture, read: read, item: item) }
+                    try await priceRemnant(list, capture: capture)
+                    return
+                }
+            }
             // GeForce NOW frames can be smeared by video compression as the tooltip appears: try once more.
             if !(await isConfident(item)) {
                 Log.info("weak read (\(item.rarity) \(item.name ?? "-")); re-capturing")
@@ -345,12 +353,20 @@ final class PriceCheckController {
             if let s = model.search { runRareSearch(s, autoRelax: true) }
         default:
             let name = item.name ?? item.baseType ?? ""
+            // PoE 2 uniques get the same stat list as rares, for pricing particular rolls.
+            let uniqueSearch = game == .poe2
+                ? RareQueryBuilder(data: data, margin: Settings.margin, status: Settings.status).buildUnique(item) : nil
             if let p = await ninja.lookup(name: name, baseType: item.rarity == .unique ? item.baseType : nil, corrupted: item.corrupted),
                let snap {
                 model.ninja = NinjaInfo(price: p, smallPerDivine: snap.smallPerDivine(game), stack: item.stackSize, fetched: snap.fetched)
                 Log.info(String(format: "ninja: %@ = %.4f div (%@)", p.name, p.divine, p.category))
                 model.phase = .done
                 model.canTradeSearch = item.rarity == .unique || item.rarity == .gem
+                model.search = uniqueSearch
+            } else if let uniqueSearch {
+                Log.info("ninja: no price for \(name); trying trade search")
+                model.search = uniqueSearch
+                runRareSearch(uniqueSearch, autoRelax: false)
             } else {
                 model.canTradeSearch = true
                 Log.info("ninja: no price for \(name); trying trade search")
@@ -358,6 +374,31 @@ final class PriceCheckController {
                 runNameSearch()
             }
         }
+    }
+
+    /// Prices every visible reward of an expedition remnant at once.
+    private func priceRemnant(_ list: RemnantList, capture: ScreenCapturer.Capture) async throws {
+        if game != .poe2 { use(.poe2) }   // remnants only exist in PoE 2
+        Log.info("remnant: \(list.rewards.map { "\($0.count)x \($0.name)" })")
+        let region = capture.regionInScreen, scale = capture.scale
+        panel.show(beside: CGRect(x: region.minX + list.rect.minX / scale, y: region.maxY - list.rect.maxY / scale,
+                                  width: list.rect.width / scale, height: list.rect.height / scale), on: capture.screen)
+        model.phase = .pricing
+        model.status = "Fetching prices…"
+        let league = try await league(for: .poe2)
+        model.league = league
+        let ninja = self.ninja
+        let snap = try await withTimeout(10) { try await ninja.ensure(league: league) }
+        model.smallPerDivine = snap.smallPerDivine(.poe2)
+        var rows: [PricedReward] = []
+        for r in list.rewards {
+            var price: NinjaPrice?
+            if r.kind == .item { price = await ninja.lookupFuzzy(name: r.name) }
+            rows.append(PricedReward(reward: r, price: price))
+        }
+        if Task.isCancelled { return }
+        model.remnant = PricedReward.ranked(rows)
+        model.phase = .done
     }
 
     private func rates() async -> [String: Double] {

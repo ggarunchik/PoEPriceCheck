@@ -8,6 +8,8 @@ final class ResultPanel: NSPanel {
     private let hosting: FirstMouseHostingView<PanelView>
     private var anchorTopLeft = CGPoint.zero
     private var triggerPoint = CGPoint.zero
+    /// Area that also keeps the panel open (the remnant list being compared with it).
+    private var keepRect = CGRect.null
     private var watchTimer: Timer?
     private var outsideSince: Date?
     private var escKey: HotKey?
@@ -42,6 +44,7 @@ final class ResultPanel: NSPanel {
     /// Shows the panel next to `cursor` (global coords), on the side away from the tooltip.
     func show(near cursor: CGPoint, tooltipCenterX: CGFloat?, on screen: NSScreen) {
         triggerPoint = cursor
+        keepRect = .null
         let size = hosting.fittingSize
         let tooltipOnLeft = (tooltipCenterX ?? cursor.x + 1) < cursor.x
         var x = tooltipOnLeft ? cursor.x + 28 : cursor.x - 28 - size.width
@@ -57,6 +60,19 @@ final class ResultPanel: NSPanel {
 
     func reposition(tooltipCenterX: CGFloat, on screen: NSScreen) {
         show(near: triggerPoint, tooltipCenterX: tooltipCenterX, on: screen)
+    }
+
+    /// Shows the panel next to `rect` (global coords) instead of the cursor, so it doesn't cover it.
+    func show(beside rect: CGRect, on screen: NSScreen) {
+        let width = hosting.fittingSize.width
+        let f = screen.frame
+        var x = rect.maxX + 28
+        if x + width > f.maxX - 8 { x = max(f.minX + 8, rect.minX - 28 - width) }
+        keepRect = rect
+        anchorTopLeft = CGPoint(x: x, y: min(f.maxY - 8, rect.maxY + 40))
+        fitToContent()
+        orderFrontRegardless()
+        startWatching()
     }
 
     func fitToContent() {
@@ -86,7 +102,7 @@ final class ResultPanel: NSPanel {
             // Keep alive while the mouse is over the panel, near where the check started,
             // or on the path between the two.
             let near = CGRect(x: triggerPoint.x - 90, y: triggerPoint.y - 90, width: 180, height: 180)
-            let keep = frame.insetBy(dx: -40, dy: -40).union(near)
+            let keep = frame.insetBy(dx: -40, dy: -40).union(near).union(keepRect)
             if keep.contains(m) {
                 outsideSince = nil
             } else if let since = outsideSince {

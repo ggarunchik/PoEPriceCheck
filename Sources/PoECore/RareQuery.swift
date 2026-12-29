@@ -15,8 +15,21 @@ public struct StatFilter: Identifiable, Sendable, Equatable {
     public var sources: [String]      // tooltip lines that fed this filter
     /// Stats without a number, such as anoints ("Allocates Flip the Script"): searched by id alone.
     public var valueless = false
+    /// Minimum set by hand in the panel; replaces the one worked out from the roll and the margin.
+    public var minOverride: Double?
+
+    /// Moves the minimum one step (about 5% of the roll) and switches the stat on.
+    public mutating func nudge(up: Bool, margin: Double) {
+        guard !valueless else { return }
+        let whole = rolled == rolled.rounded()
+        let step = abs(rolled) >= 10 ? max(1, (abs(rolled) * 0.05).rounded()) : (whole ? 1 : 0.1)
+        let next = minValue(margin: margin) + (up ? step : -step)
+        minOverride = max(0, (next * 100).rounded() / 100)
+        enabled = true
+    }
 
     public func minValue(margin: Double) -> Double {
+        if let minOverride { return minOverride }
         // Small whole numbers (+2 skill levels, 3 charm slots) aren't shaved: 4 -> 3.6 would mean 3.
         if rolled == rolled.rounded(), abs(rolled) < 10 { return rolled }
         let v = rolled * (1 - margin)
@@ -55,6 +68,8 @@ public struct RareSearch: Sendable, Equatable {
     public var game: Game = .poe2
     /// Human-readable notes about what auto-relaxation changed.
     public var relaxNotes: [String] = []
+    /// Set for uniques: searches listings of this unique, whatever stats are ticked.
+    public var uniqueName: String?
 
     public var itemLevelFloor: Int? { itemLevel.map { max(1, $0 - 10) } }
 
@@ -68,7 +83,7 @@ public struct RareSearch: Sendable, Equatable {
             case let .equipment(key): propertyGroups[game.propertyFilterGroup(key), default: [:]][key] = ["min": f.minValue(margin: margin)]
             }
         }
-        var typeFilters: [String: Any] = ["rarity": ["option": "nonunique"]]
+        var typeFilters: [String: Any] = uniqueName == nil ? ["rarity": ["option": "nonunique"]] : [:]
         if let c = category, !useBaseType { typeFilters["category"] = ["option": c] }
         if useItemLevel, let floor = itemLevelFloor { typeFilters["ilvl"] = ["min": floor] }
         var filters: [String: Any] = ["type_filters": ["filters": typeFilters]]
@@ -88,11 +103,13 @@ public struct RareSearch: Sendable, Equatable {
             "filters": filters,
         ]
         if (useBaseType || category == nil), let b = baseType { query["type"] = b }
+        if let uniqueName { query["name"] = uniqueName }
         return ["query": query, "sort": ["price": "asc"]]
     }
 
     /// Next looser search, or nil when nothing is left to relax.
     public func relaxed() -> RareSearch? {
+        guard uniqueName == nil else { return nil }   // the user picks a unique's stats
         var s = self
         if s.useItemLevel, s.itemLevel != nil {
             s.useItemLevel = false
@@ -243,6 +260,30 @@ public struct RareQueryBuilder {
                           nonCorruptedOnly: !item.corrupted, status: status,
                           unidentifiedTier: item.unidentified ? Int(item.properties["Unidentified Tier"] ?? "") ?? 1 : nil,
                           game: data.game)
+    }
+
+    /// Search for a unique: its name and base, with every rolled stat listed separately and switched off, so the
+    /// user picks the rolls that matter. nil when the unique isn't in the bundled data (the trade API rejects
+    /// unknown names).
+    public func buildUnique(_ item: ParsedItem) -> RareSearch? {
+        guard item.rarity == .unique, !item.unidentified, let name = item.name, let base = item.baseType,
+              data.uniqueBases[name]?.contains(base) == true else { return nil }
+        let cat = item.category ?? ""
+        let isArmour = cat.hasPrefix("armour"), isWeapon = cat.hasPrefix("weapon")
+        var filters: [StatFilter] = []
+        for mod in item.mods {
+            guard let match = data.matchStat(mod.text),
+                  let stat = data.pick(match.stats, kind: mod.kind, preferLocal: isArmour || isWeapon),
+                  !match.values.isEmpty else { continue }
+            let avg = match.values.reduce(0, +) / Double(match.values.count)
+            guard avg > 0 else { continue }
+            filters.append(StatFilter(label: stat.text.replacingOccurrences(of: " (Local)", with: ""), target: .stat(stat.id),
+                                      rolled: avg, weight: 5, enabled: false, sources: [mod.text]))
+        }
+        filters += propertyFilters(item, isArmour: isArmour, isWeapon: isWeapon)
+        return RareSearch(filters: filters, margin: margin, category: nil, baseType: base, useBaseType: true,
+                          itemLevel: nil, useItemLevel: false, nonCorruptedOnly: !item.corrupted, status: status,
+                          unidentifiedTier: nil, game: data.game, uniqueName: name)
     }
 
     /// Local defence and weapon damage mods are already reflected in the item's

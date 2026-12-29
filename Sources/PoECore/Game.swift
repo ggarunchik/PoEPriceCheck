@@ -42,7 +42,7 @@ public enum Game: String, Codable, CaseIterable, Sendable {
                     "DeliriumOrb", "Artifact", "Tattoo", "Runegraft", "AllflameEmber", "Astrolabe", "DjinnCoin"]
         case .poe2:
             return ["Currency", "Fragments", "Abyss", "UncutGems", "LineageSupportGems", "Essences", "SoulCores", "Idols",
-                    "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium"]
+                    "Runes", "Ritual", "Expedition", "Delirium", "Breach", "Verisium", "Forgemarks"]
         }
     }
 

@@ -11,20 +11,8 @@ APP="$HOME/Applications/PoEPriceCheck.app"
 BUNDLE_ID="io.github.poepricecheck"
 # Optional machine-specific overrides (git-ignored), e.g. BUNDLE_ID=... to keep existing permission grants.
 [[ -f scripts/local.env ]] && source scripts/local.env
-UA="PoEPriceCheck/0.1 (macOS; personal OCR price-check overlay)"
 
-if [[ "${1:-}" == "--refresh-data" ]]; then
-  for e in stats items; do
-    curl -fsS -A "$UA" -o "Data/poe2/$e.json" "https://www.pathofexile.com/api/trade2/data/$e"
-    curl -fsS -A "$UA" -o "Data/poe1/$e.json" "https://www.pathofexile.com/api/trade/data/$e"
-  done
-  python3 -I tools/trim_stats.py Data/poe1/stats.json
-  mkdir -p .cache
-  curl -fsS -o .cache/repoe_base_items.json https://repoe-fork.github.io/poe2/base_items.min.json
-  curl -fsS -o .cache/repoe_poe1_base_items.json https://repoe-fork.github.io/base_items.min.json
-  python3 -I tools/gen_base_items.py .cache/repoe_base_items.json Data/poe2 poe2
-  python3 -I tools/gen_base_items.py .cache/repoe_poe1_base_items.json Data/poe1 poe1
-fi
+[[ "${1:-}" == "--refresh-data" ]] && scripts/refresh_data.sh
 
 swift build -c release --scratch-path "$SCRATCH" --product PoEPriceCheck
 BIN="$(swift build -c release --scratch-path "$SCRATCH" --show-bin-path)/PoEPriceCheck"
@@ -49,7 +37,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>PoE Price Check</string>
   <key>CFBundleExecutable</key><string>PoEPriceCheck</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleShortVersionString</key><string>0.3</string>
   <key>CFBundleVersion</key><string>$(date +%Y%m%d%H%M)</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>

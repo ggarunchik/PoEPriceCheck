@@ -48,7 +48,7 @@ struct PanelView: View {
                                 item.unidentified ? "Unidentified" : nil].compactMap { $0 }
                     if !bits.isEmpty { Text(bits.joined(separator: " · ")).font(font(11)).foregroundStyle(.secondary) }
                 } else {
-                    Text("Price check").font(font(16, .semibold))
+                    Text(model.remnant == nil ? "Price check" : "Remnant rewards").font(font(16, .semibold))
                 }
             }
             Spacer()
@@ -66,12 +66,13 @@ struct PanelView: View {
                 Button("Open Screen Recording settings") { model.onOpenPermissionSettings?() }.font(font(12))
             }
         }
-        if model.phase == .reading || (model.phase == .pricing && model.search == nil && model.ninja == nil && model.error == nil) {
+        if model.phase == .reading || (model.phase == .pricing && model.search == nil && model.ninja == nil && model.remnant == nil && model.error == nil) {
             HStack(spacing: 8 * z) {
                 ProgressView().controlSize(.small)
                 Text(model.status).font(font(12)).foregroundStyle(.secondary)
             }
         }
+        if let rows = model.remnant { remnantSection(rows) }
         if let n = model.ninja { ninjaSection(n) }
         if model.search != nil { rareSection }
         if model.ninja == nil, model.search == nil, model.showsLinks, model.result != nil || model.searching { linksPicker }
@@ -87,6 +88,43 @@ struct PanelView: View {
                 Text(model.ocrLines.joined(separator: "\n")).font(.system(size: 10 * z, design: .monospaced))
                     .foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             } label: { Text("OCR text").font(font(10)).foregroundStyle(.secondary) }
+        }
+    }
+
+    // MARK: Expedition remnant
+
+    private func remnantSection(_ rows: [PricedReward]) -> some View {
+        let best = PricedReward.best(in: rows)
+        return VStack(alignment: .leading, spacing: 4 * z) {
+            ForEach(rows) { r in
+                let isBest = r.id == best?.id
+                HStack {
+                    Text(r.reward.kind == .item ? "\(r.reward.count)x \(r.reward.name)" : r.reward.name)
+                        .font(font(12, isBest ? .bold : .regular))
+                        .foregroundStyle(isBest ? Color(red: 0.55, green: 0.9, blue: 0.5) : (r.price == nil ? .secondary : .primary))
+                    Spacer()
+                    if let total = r.total, let p = r.price {
+                        if r.reward.count > 1 {
+                            Text("\(model.format(divine: p.divine)) each").font(font(10)).foregroundStyle(.secondary)
+                        }
+                        Text((p.isThin ? "≈ " : "") + model.format(divine: total)).font(font(12, .semibold))
+                            .foregroundStyle(p.isThin ? Color(red: 1, green: 0.75, blue: 0.4) : .primary)
+                            .help(p.isThin ? "Few trades: check this price before trusting it" : "")
+                    } else {
+                        Text(Self.noPrice(r.reward.kind)).font(font(10)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Text("poe.ninja · visible rows only: scroll the list and check again for the rest")
+                .font(font(10)).foregroundStyle(.secondary)
+        }
+    }
+
+    private static func noPrice(_ kind: RemnantReward.Kind) -> String {
+        switch kind {
+        case .item: return "no price"
+        case .skill: return "not tradeable"
+        case .random: return "random"
         }
     }
 
@@ -145,15 +183,23 @@ struct PanelView: View {
         if let search = model.search {
             VStack(alignment: .leading, spacing: 3 * z) {
                 ForEach(Array(search.filters.enumerated()), id: \.offset) { idx, f in
-                    Toggle(isOn: Binding(get: { model.search?.filters[idx].enabled ?? false },
-                                         set: { model.search?.filters[idx].enabled = $0 })) {
-                        HStack {
+                    HStack(spacing: 5 * z) {
+                        Toggle(isOn: Binding(get: { model.search?.filters[idx].enabled ?? false },
+                                             set: { model.search?.filters[idx].enabled = $0 })) {
                             Text(f.display(margin: search.margin)).font(font(12)).foregroundStyle(f.enabled ? .primary : .secondary)
-                            Spacer()
-                            if !f.valueless { Text(StatFilter.fmtValue(f.rolled)).font(font(10)).foregroundStyle(.secondary) }
+                        }
+                        .toggleStyle(.checkbox)
+                        Spacer()
+                        if !f.valueless {
+                            if f.minOverride != nil {
+                                Button("↺") { model.search?.filters[idx].minOverride = nil }.help("Back to the margin")
+                            }
+                            Text(StatFilter.fmtValue(f.rolled)).foregroundStyle(.secondary).help("Roll on this item")
+                            Button("−") { model.search?.filters[idx].nudge(up: false, margin: search.margin) }
+                            Button("+") { model.search?.filters[idx].nudge(up: true, margin: search.margin) }
                         }
                     }
-                    .toggleStyle(.checkbox)
+                    .font(font(10))
                 }
                 if search.filters.isEmpty {
                     Text("No searchable stats recognised — searching by base only.").font(font(11)).foregroundStyle(.secondary)
